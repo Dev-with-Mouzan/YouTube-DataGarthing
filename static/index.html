@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YT Shorts Tool</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #0a0a0a; --card: #141414;
+  --border: #222; --text: #eee; --text2: #999; --text3: #555;
+  --hover: #1d1d1d; --red: #ff0033; --red2: #cc0029;
+  --link: #6ab4f8; --radius: 8px; --radius-sm: 6px;
+}
+body.light {
+  --bg: #f5f5f5; --card: #fff;
+  --border: #e0e0e0; --text: #111; --text2: #666; --text3: #999;
+  --hover: #f0f0f0; --red: #d50000; --red2: #b71c1c;
+  --link: #1565c0;
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg); color: var(--text); min-height: 100vh;
+  transition: background 0.3s, color 0.3s;
+}
+header {
+  background: linear-gradient(135deg, #0f0f0f 0%, #1a0a0a 100%);
+  border-bottom: 1px solid var(--border); padding: 0 32px;
+  display: flex; align-items: center; gap: 14px; height: 56px;
+  position: sticky; top: 0; z-index: 100;
+}
+body.light header {
+  background: linear-gradient(135deg, #fff 0%, #f8f8f8 100%);
+}
+header h1 { font-size: 18px; font-weight: 700; letter-spacing: -.3px; }
+header h1 .red { color: var(--red); }
+header h1 .dim { color: var(--text2); font-weight: 400; }
+.spacer { flex: 1; }
+.badge {
+  background: var(--red); color: #fff; font-size: 10px; padding: 2px 7px;
+  border-radius: 8px; font-weight: 700; letter-spacing: .3px;
+}
+.theme-btn {
+  background: none; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text2); padding: 5px 10px; font-size: 13px; cursor: pointer; transition: all .2s;
+}
+.theme-btn:hover { border-color: var(--text3); color: var(--text); }
+.container { max-width: 1120px; margin: 0 auto; padding: 20px 16px; }
+.card {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 20px; margin-bottom: 14px;
+}
+.card-title {
+  font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase;
+  letter-spacing: 1.2px; margin-bottom: 12px;
+}
+.input-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.input-row input {
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 9px 13px; color: var(--text); font-size: 13px; outline: none;
+  transition: border-color .2s; flex: 1; min-width: 220px;
+}
+.input-row input:focus { border-color: var(--red); }
+.btn {
+  background: var(--red); color: #fff; border: none; border-radius: var(--radius-sm);
+  padding: 9px 22px; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: all .2s; white-space: nowrap;
+}
+.btn:hover { background: var(--red2); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(255,0,51,.25); }
+.btn:active { transform: translateY(0); }
+.btn:disabled { opacity: .35; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn-ghost {
+  background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text2); padding: 6px 12px; font-size: 12px; cursor: pointer;
+  transition: all .2s; white-space: nowrap;
+}
+.btn-ghost:hover { border-color: var(--text2); color: var(--text); }
+.btn-ghost:disabled { opacity: .3; cursor: not-allowed; }
+.btn-ghost.primary { background: var(--red); border-color: var(--red); color: #fff; }
+.status-bar {
+  margin-top: 10px; padding: 8px 13px; border-radius: var(--radius-sm);
+  font-size: 12px; display: none; line-height: 1.5;
+}
+.status-bar.show { display: block; }
+.status-bar.info { background: #0a1a2a; color: #6ab4f8; border: 1px solid #142a3a; }
+.status-bar.success { background: #0a1a0a; color: #4caf50; border: 1px solid #142a14; }
+.status-bar.error { background: #1a0a0a; color: #f44336; border: 1px solid #2a1414; }
+body.light .status-bar.info { background: #e3f2fd; color: #1565c0; border: 1px solid #bbdefb; }
+body.light .status-bar.success { background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; }
+body.light .status-bar.error { background: #ffebee; color: #c62828; border: 1px solid #ffcdd2; }
+.filter-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-top: 12px; }
+.filter-row label { font-size: 10px; color: var(--text3); display: block; margin-bottom: 3px; text-transform: uppercase; letter-spacing: .5px; }
+.filter-row input, .filter-row select {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+  padding: 6px 9px; color: var(--text); font-size: 12px; outline: none;
+  transition: border-color .2s;
+}
+.filter-row input:focus, .filter-row select:focus { border-color: var(--red); }
+.filter-row input[type="number"] { width: 90px; }
+.filter-row select { cursor: pointer; min-width: 80px; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar label { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.table-wrap { overflow-x: auto; margin-top: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead { background: var(--bg); }
+th {
+  padding: 9px 12px; text-align: left; font-weight: 600; color: var(--text3);
+  border-bottom: 1px solid var(--border); white-space: nowrap; user-select: none;
+  font-size: 11px; text-transform: uppercase; letter-spacing: .5px;
+}
+th.sortable { cursor: pointer; }
+th.sortable:hover { color: var(--red); }
+th .arrow { font-size: 9px; margin-left: 3px; color: var(--text3); }
+td { padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--hover); }
+td.title-cell { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.url-cell a { color: var(--link); text-decoration: none; font-size: 11px; }
+td.url-cell a:hover { text-decoration: underline; }
+td.views-cell { color: var(--text2); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.empty { text-align: center; padding: 50px 20px; color: var(--text3); font-size: 14px; }
+.empty .icon { font-size: 42px; display: block; margin-bottom: 10px; opacity: .5; }
+.dl-bar {
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px;
+  padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.dl-bar label { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 5px; }
+.dl-bar select {
+  background: var(--card); border: 1px solid var(--border); border-radius: 4px;
+  padding: 5px 8px; color: var(--text); font-size: 12px; cursor: pointer; outline: none;
+}
+.progress-wrap { margin-top: 8px; display: none; }
+.progress-wrap.active { display: block; }
+.progress-track { width: 100%; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--red), #ff4466); border-radius: 2px; transition: width .3s ease; }
+.progress-meta { font-size: 11px; color: var(--text3); margin-top: 5px; display: flex; justify-content: space-between; }
+.progress-errors { font-size: 11px; color: #f44336; margin-top: 4px; max-height: 50px; overflow-y: auto; }
+.stats { display: flex; gap: 16px; margin-top: 12px; font-size: 12px; color: var(--text3); flex-wrap: wrap; }
+.stats span strong { color: var(--text); font-weight: 600; }
+.spinner {
+  display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border);
+  border-top-color: var(--red); border-radius: 50%; animation: spin .6s linear infinite;
+  vertical-align: middle; margin-right: 6px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+footer { text-align: center; padding: 24px; color: var(--text3); font-size: 11px; }
+input[type="checkbox"] { accent-color: var(--red); width: 14px; height: 14px; cursor: pointer; }
+@media (max-width: 640px) {
+  header { padding: 0 14px; }
+  .input-row input { min-width: 100%; }
+  .dl-bar { flex-direction: column; align-items: start; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="red">YT</span> <span class="dim">Shorts Tool</span></h1>
+  <span class="badge">v2</span>
+  <div class="spacer"></div>
+  <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">&#9790; Theme</button>
+</header>
+
+<div class="container">
+
+  <div class="card">
+    <div class="card-title">Channel</div>
+    <div class="input-row">
+      <input type="text" id="channelUrl" placeholder="https://www.youtube.com/@ChannelName" value="https://www.youtube.com/@MrBeast">
+      <button class="btn" id="fetchBtn" onclick="fetchShorts()">Fetch All Shorts</button>
+    </div>
+    <div class="filter-row">
+      <div><label>Keyword</label><input type="text" id="keyword" placeholder="Filter by title..."></div>
+      <div><label>Min Views</label><input type="number" id="minViews" placeholder="0" min="0"></div>
+      <div><label>Sort By</label>
+        <select id="sortBy"><option value="">Default</option><option value="views">Views</option><option value="title">Title</option></select>
+      </div>
+      <div><label>Order</label>
+        <select id="sortOrder"><option value="desc">Desc</option><option value="asc">Asc</option></select>
+      </div>
+    </div>
+    <div class="status-bar" id="statusBar"></div>
+  </div>
+
+  <div class="card" id="resultsCard" style="display:none">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+      <span style="font-size:14px;font-weight:600">Shorts</span>
+      <div class="spacer"></div>
+      <span style="font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums" id="countLabel">0 shorts</span>
+    </div>
+
+    <div class="toolbar">
+      <label><input type="checkbox" id="selectAll" onchange="toggleAll()"> All</label>
+      <button class="btn-ghost" onclick="invertSelection()">Invert</button>
+      <div class="spacer"></div>
+      <button class="btn-ghost" id="copyBtn" onclick="copyUrls()" disabled>Copy URLs</button>
+      <button class="btn-ghost" onclick="downloadExcel()" id="excelBtn" disabled>Excel</button>
+      <button class="btn-ghost" onclick="exportCSV()" id="csvBtn" disabled>CSV</button>
+    </div>
+
+    <div class="table-wrap" id="tableWrap">
+      <div class="empty"><span class="icon">&#128253;</span>No shorts fetched yet</div>
+    </div>
+
+    <div class="dl-bar">
+      <label>Quality:
+        <select id="quality">
+          <option value="best">Best</option>
+          <option value="1080p">1080p</option>
+          <option value="720p">720p</option>
+          <option value="480p">480p</option>
+          <option value="bestvideo">Video only</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="dlThumbnails"> Thumbnails</label>
+      <div class="spacer"></div>
+      <button class="btn" id="downloadBtn" onclick="downloadSelected()" disabled>Download Selected</button>
+      <button class="btn-ghost" id="cancelBtn" onclick="cancelDownload()" style="display:none">Cancel</button>
+    </div>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-meta">
+        <span id="progressText">Starting...</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="progress-errors" id="progressErrors"></div>
+    </div>
+
+    <div class="stats" id="statsRow"></div>
+  </div>
+</div>
+
+<footer>Powered by yt-dlp &middot; Local Tool</footer>
+
+<script>
+let shorts = [];
+let sortState = { col: null, asc: false };
+
+function $(id) { return document.getElementById(id); }
+
+function setStatus(msg, type) {
+  $("statusBar").innerHTML = msg;
+  $("statusBar").className = "status-bar show " + type;
+}
+
+function toggleTheme() {
+  document.body.classList.toggle("light");
+  const isLight = document.body.classList.contains("light");
+  $("themeBtn").innerHTML = isLight ? "&#9780; Dark" : "&#9790; Light";
+  localStorage.setItem("theme", isLight ? "light" : "dark");
+}
+
+(function initTheme() {
+  const saved = localStorage.getItem("theme");
+  if (saved === "light") {
+    document.body.classList.add("light");
+    $("themeBtn").innerHTML = "&#9780; Dark";
+  }
+})();
+
+async function fetchShorts() {
+  const url = $("channelUrl").value.trim();
+  const keyword = $("keyword").value.trim();
+  const minViews = $("minViews").value;
+  const sortBy = $("sortBy").value;
+  const sortOrder = $("sortOrder").value;
+  if (!url) { setStatus("Enter a YouTube channel URL", "error"); return; }
+
+  const btn = $("fetchBtn");
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Fetching...';
+  setStatus("Fetching all shorts from <strong>" + url.split("/").pop() + "</strong>...", "info");
+
+  try {
+    const params = new URLSearchParams({ url });
+    if (keyword) params.set("keyword", keyword);
+    if (minViews) params.set("min_views", minViews);
+    if (sortBy) params.set("sort_by", sortBy);
+    if (sortOrder) params.set("sort_order", sortOrder);
+
+    const res = await fetch("/api/fetch?" + params);
+    const data = await res.json();
+    if (!res.ok) { setStatus("Error: " + (data.detail || "Unknown"), "error"); btn.disabled = false; btn.textContent = "Fetch All Shorts"; return; }
+
+    shorts = data.videos;
+    sortState = { col: null, asc: false };
+    renderTable();
+    $("resultsCard").style.display = "block";
+
+    setStatus("Fetched <strong>" + data.total + "</strong> shorts &middot; <strong>" + data.new + "</strong> new to Excel", "success");
+    $("excelBtn").disabled = false;
+    $("csvBtn").disabled = false;
+    $("statsRow").innerHTML =
+      "<span>Total: <strong>" + data.total + "</strong></span>" +
+      "<span>New in Excel: <strong>" + data.new + "</strong></span>" +
+      "<span>File: <strong>" + (data.excel || "").split("/").pop() + "</strong></span>";
+  } catch(e) {
+    setStatus("Connection error: " + e.message, "error");
+  }
+  btn.disabled = false;
+  btn.textContent = "Fetch All Shorts";
+}
+
+function renderTable() {
+  const wrap = $("tableWrap");
+  const count = $("countLabel");
+  const dlBtn = $("downloadBtn");
+  if (!shorts.length) {
+    wrap.innerHTML = '<div class="empty"><span class="icon">&#128253;</span>No shorts found</div>';
+    count.textContent = "0 shorts"; dlBtn.disabled = true; $("copyBtn").disabled = true;
+    return;
+  }
+  let vv = [...shorts];
+  if (sortState.col === "views") {
+    vv.sort((a, b) => sortState.asc ? a.view_count - b.view_count : b.view_count - a.view_count);
+  } else if (sortState.col === "title") {
+    vv.sort((a, b) => sortState.asc ? a.title.localeCompare(b.title) : b.title.localeCompare(a.title));
+  }
+  const arrow = (col) => sortState.col === col ? (sortState.asc ? "&#9650;" : "&#9660;") : "";
+  let html = `<table><thead><tr>
+    <th style="width:28px"></th><th style="width:32px;color:var(--text3)">#</th>
+    <th class="sortable" onclick="doSort('title')">Title <span class="arrow">${arrow('title')}</span></th>
+    <th>URL</th>
+    <th class="sortable" onclick="doSort('views')" style="width:65px">Views <span class="arrow">${arrow('views')}</span></th>
+  </tr></thead><tbody>`;
+  vv.forEach((v, i) => {
+    const views = v.view_count >= 1e6 ? (v.view_count / 1e6).toFixed(1) + 'M' : v.view_count >= 1e3 ? (v.view_count / 1e3).toFixed(1) + 'K' : v.view_count;
+    html += `<tr>
+      <td><input type="checkbox" class="vid-cb" data-index="${shorts.indexOf(v)}" onchange="updateCount()"></td>
+      <td style="color:var(--text3)">${i + 1}</td>
+      <td class="title-cell" title="${esc(v.title)}">${esc(v.title)}</td>
+      <td class="url-cell"><a href="${v.url}" target="_blank">${shortUrl(v.url)}</a></td>
+      <td class="views-cell">${views}</td>
+    </tr>`;
+  });
+  html += `</tbody></table>`;
+  wrap.innerHTML = html;
+  count.textContent = vv.length + " shorts";
+  $("selectAll").checked = false;
+  updateCount();
+}
+
+function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+function shortUrl(u) { try { const p = new URL(u); return p.pathname; } catch { return u; } }
+
+function doSort(col) {
+  if (sortState.col === col) sortState.asc = !sortState.asc;
+  else { sortState.col = col; sortState.asc = false; }
+  renderTable();
+}
+
+function toggleAll() {
+  const c = $("selectAll").checked;
+  document.querySelectorAll(".vid-cb").forEach(cb => cb.checked = c);
+  updateCount();
+}
+
+function invertSelection() {
+  document.querySelectorAll(".vid-cb").forEach(cb => cb.checked = !cb.checked);
+  updateCount();
+}
+
+function updateCount() {
+  const n = document.querySelectorAll(".vid-cb:checked").length;
+  $("downloadBtn").disabled = n === 0;
+  $("downloadBtn").textContent = "Download (" + n + ")";
+  $("copyBtn").disabled = n === 0;
+}
+
+function getSelected() {
+  const indices = [];
+  document.querySelectorAll(".vid-cb:checked").forEach(cb => indices.push(parseInt(cb.dataset.index)));
+  return indices.map(i => shorts[i]);
+}
+
+async function copyUrls() {
+  const sel = getSelected();
+  if (!sel.length) return;
+  const text = sel.map(v => v.url).join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus("Copied " + sel.length + " URLs", "success");
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    setStatus("Copied " + sel.length + " URLs", "success");
+  }
+}
+
+async function downloadSelected() {
+  const sel = getSelected();
+  if (!sel.length) return;
+  const quality = $("quality").value;
+  const thumbnails = $("dlThumbnails").checked;
+  const btn = $("downloadBtn");
+  btn.disabled = true; btn.textContent = "Downloading...";
+  $("cancelBtn").style.display = "inline-block"; $("cancelBtn").disabled = false; $("cancelBtn").textContent = "Cancel";
+  const pw = $("progressWrap");
+  pw.classList.add("active");
+  $("progressFill").style.width = "0%";
+  $("progressText").textContent = "Starting download...";
+  $("progressPct").textContent = "0%";
+  $("progressErrors").textContent = "";
+  try {
+    const channel = $("channelUrl").value.trim().split("/").filter(s => s).pop();
+    const res = await fetch("/api/download", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ urls: sel.map(v => v.url), channel, quality, thumbnails })
+    });
+    if (!res.ok) {
+      let detail = "Download start failed";
+      try { const d = await res.json(); if (d && d.detail) detail = "Download start failed: " + d.detail; } catch(e) {}
+      setStatus(detail, "error");
+      btn.disabled = false; btn.textContent = "Download (" + sel.length + ")"; $("cancelBtn").style.display = "none"; return;
+    }
+    pollProgress();
+  } catch(e) {
+    setStatus("Error: " + e.message, "error");
+    btn.disabled = false;
+    btn.textContent = "Download (" + sel.length + ")";
+    $("cancelBtn").style.display = "none";
+  }
+}
+
+function cancelDownload() {
+  fetch("/api/download/cancel", { method: "POST" });
+  $("cancelBtn").disabled = true;
+  $("cancelBtn").textContent = "Cancelling...";
+}
+
+function pollProgress() {
+  fetch("/api/progress").then(r => r.json()).then(p => {
+    const pct = p.total > 0 ? Math.round(p.done / p.total * 100) : 0;
+    $("progressFill").style.width = pct + "%";
+    $("progressPct").textContent = pct + "%";
+    if (p.status === "cancelling") $("progressText").textContent = "Cancelling...";
+    else if (p.status === "cancelled") $("progressText").textContent = "Cancelled (" + p.done + "/" + p.total + ")";
+    else if (p.status === "downloading") $("progressText").textContent = p.done + " / " + p.total + (p.current ? "  \u2014  " + decodeUrl(p.current) : "");
+    else $("progressText").textContent = p.done + " / " + p.total;
+    if (p.errors && p.errors.length) $("progressErrors").innerHTML = "Errors: " + p.errors.map(esc).join("<br>");
+    // Keep polling while cancelling so we see the real end state once the process dies.
+    if (p.status === "downloading" || p.status === "cancelling") { setTimeout(pollProgress, 500); }
+    else {
+      const ok = p.status === "done";
+      setStatus(ok ? "Download complete!" : p.status === "cancelled" ? "Download cancelled" : "Finished", ok ? "success" : "info");
+      $("downloadBtn").disabled = false; $("downloadBtn").textContent = "Download";
+      $("cancelBtn").style.display = "none";
+    }
+  }).catch(() => setTimeout(pollProgress, 1000));
+}
+
+function decodeUrl(s) { try { return decodeURIComponent(s); } catch { return s; } }
+
+async function downloadExcel() {
+  const url = $("channelUrl").value.trim();
+  if (!url) return;
+  const channel = url.split("/").filter(s => s).pop();
+  try {
+    const res = await fetch("/api/excel/" + encodeURIComponent(channel));
+    if (!res.ok) { setStatus("Excel not found", "error"); return; }
+    const blob = await res.blob();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = channel + "_shorts.xlsx"; a.click();
+    URL.revokeObjectURL(a.href);
+    setStatus("Excel downloaded", "success");
+  } catch(e) { setStatus("Error: " + e.message, "error"); }
+}
+
+async function exportCSV() {
+  const url = $("channelUrl").value.trim();
+  if (!url) return;
+  try {
+    const params = new URLSearchParams({ url });
+    const res = await fetch("/api/export/csv?" + params);
+    if (!res.ok) { setStatus("CSV export failed", "error"); return; }
+    const blob = await res.blob();
+    const channel = url.split("/").filter(s => s).pop();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = channel + "_shorts.csv"; a.click();
+    URL.revokeObjectURL(a.href);
+    setStatus("CSV downloaded", "success");
+  } catch(e) { setStatus("Error: " + e.message, "error"); }
+}
+</script>
+</body>
+</html>
