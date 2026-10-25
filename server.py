@@ -2,9 +2,11 @@ import csv
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -34,7 +36,12 @@ excel_lock = threading.Lock()      # serializes Excel read-modify-write
 
 def get_channel_name(channel_url):
     url = channel_url.rstrip("/")
-    return url.split("/")[-1]
+    # Strip query params/fragments
+    if "?" in url:
+        url = url.split("?")[0]
+    if "#" in url:
+        url = url.split("#")[0]
+    return url.split("/")[-1] or "channel"
 
 
 def apply_filters(videos, keyword=None, min_views=None, sort_by=None, sort_order="desc"):
@@ -132,9 +139,21 @@ QUALITY_MAP = {
 }
 
 
+def get_ytdlp_cmd():
+    y = shutil.which("yt-dlp")
+    if y:
+        return [y]
+    venv_bin = Path(sys.executable).parent / ("yt-dlp.exe" if os.name == "nt" else "yt-dlp")
+    if venv_bin.exists():
+        return [str(venv_bin)]
+    return [sys.executable, "-m", "yt_dlp"]
+
+
 def build_cmd(dest, i, url, fmt, needs_merge, thumbnails_only=False):
     out = f"{dest}/Part{i}_%(title).50s_%(id)s.%(ext)s"
-    cmd = ["yt-dlp", "-o", out, "--quiet", "--no-warnings", "-f", fmt]
+    cmd = get_ytdlp_cmd() + ["-o", out, "--quiet", "--no-warnings", "-f", fmt]
+    if "tiktok.com" in url.lower():
+        cmd += ["--impersonate", "chrome"]
     if needs_merge:
         cmd += ["--merge-output-format", "mp4"]
     if thumbnails_only:
@@ -145,6 +164,78 @@ def build_cmd(dest, i, url, fmt, needs_merge, thumbnails_only=False):
     return cmd
 
 
+def parse_ytdlp_json_lines(stdout, is_tiktok=False, channel_name=""):
+    videos = []
+    for line in stdout.strip().split("\n"):
+        if not line.strip():
+            continue
+        try:
+            data = json.loads(line)
+        except Exception:
+            continue
+        vid_url = data.get("url") or data.get("webpage_url") or ""
+        if not vid_url.startswith("http"):
+            if is_tiktok and data.get("id"):
+                vid_url = f"https://www.tiktok.com/@{channel_name}/video/{data['id']}" if channel_name else f"https://www.tiktok.com/video/{data['id']}"
+            elif data.get("id"):
+                vid_url = f"https://www.youtube.com/shorts/{data['id']}"
+        if not vid_url or not vid_url.startswith("http"):
+            continue
+        videos.append({
+            "title": data.get("title") or "Unknown",
+            "url": vid_url,
+            "id": data.get("id"),
+            "view_count": data.get("view_count") or 0,
+        })
+    return videos
+
+
+def extract_tiktok_embed(username):
+    try:
+        from curl_cffi import requests as cffi_requests
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Referer": "https://www.tiktok.com/",
+        }
+        resp = cffi_requests.get(
+            f"https://www.tiktok.com/embed/@{username}",
+            impersonate="chrome",
+            headers=headers,
+            timeout=25,
+        )
+        if resp.status_code != 200:
+            return None, []
+
+        sec_match = re.search(r'["\']secUid["\']\s*:\s*["\'](MS4wLjABAAAA[a-zA-Z0-9_-]+)["\']', resp.text)
+        sec_uid = sec_match.group(1) if sec_match else None
+
+        m = re.search(r'<script[^>]+id=[\'"]__FRONTITY_CONNECT_STATE__[\'"][^>]*>(.*?)</script>', resp.text, re.DOTALL)
+        videos = []
+        if m:
+            data = json.loads(m.group(1))
+            embed_data = (
+                data.get("source", {}).get("data", {}).get(f"/embed/@{username}", {})
+                or data.get("source", {}).get("data", {}).get(f"/embed/@{username}/", {})
+            )
+            video_list = embed_data.get("videoList", [])
+            for item in video_list:
+                vid_id = str(item.get("id") or "")
+                if not vid_id:
+                    continue
+                title = item.get("title") or item.get("desc") or f"TikTok Video {vid_id}"
+                stats = item.get("stats") or {}
+                views = stats.get("playCount") or stats.get("views") or 0
+                videos.append({
+                    "title": title,
+                    "url": f"https://www.tiktok.com/@{username}/video/{vid_id}",
+                    "id": vid_id,
+                    "view_count": int(views),
+                })
+        return sec_uid, videos
+    except Exception:
+        return None, []
+
+
 @app.get("/api/fetch")
 def fetch_shorts(
     url: str = Query(...),
@@ -153,38 +244,77 @@ def fetch_shorts(
     sort_by: str = Query(None),
     sort_order: str = Query("desc"),
 ):
-    shorts_url = url.rstrip("/") + "/shorts"
+    clean_url = url.strip()
+    if "?" in clean_url:
+        clean_url = clean_url.split("?")[0]
+    if "#" in clean_url:
+        clean_url = clean_url.split("#")[0]
+    clean_url = clean_url.rstrip("/")
+
+    is_tiktok = "tiktok.com" in clean_url.lower() or clean_url.startswith("tiktokuser:")
+    is_youtube = "youtube.com" in clean_url.lower() or "youtu.be" in clean_url.lower()
+
+    def run_ytdlp_fetch(cmd_args):
+        cmd = get_ytdlp_cmd() + cmd_args
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+
     try:
-        result = subprocess.run(
-            ["yt-dlp", "--flat-playlist", "--dump-json", "--match-filters", "url *= shorts", shorts_url],
-            capture_output=True, text=True, timeout=300,
-        )
-        if result.returncode != 0:
-            raise HTTPException(400, result.stderr)
+        if is_tiktok:
+            raw_user = (
+                clean_url.split("@")[-1].split("/")[0].strip()
+                if "@" in clean_url
+                else clean_url.split("/")[-1].strip()
+            )
+            videos = []
+            target = clean_url
+            # 1. Try yt-dlp with --impersonate chrome
+            res = run_ytdlp_fetch(["--flat-playlist", "--dump-json", "--impersonate", "chrome", target])
+            if res.returncode == 0 and res.stdout.strip():
+                videos = parse_ytdlp_json_lines(res.stdout, is_tiktok=True, channel_name=raw_user)
+
+            # 2. If yt-dlp failed or gave secondary user ID error, fetch embed page via curl_cffi
+            if not videos:
+                sec_uid, embed_videos = extract_tiktok_embed(raw_user)
+                if sec_uid:
+                    res_sec = run_ytdlp_fetch(["--flat-playlist", "--dump-json", "--impersonate", "chrome", f"tiktokuser:{sec_uid}"])
+                    if res_sec.returncode == 0 and res_sec.stdout.strip():
+                        videos = parse_ytdlp_json_lines(res_sec.stdout, is_tiktok=True, channel_name=raw_user)
+                if not videos and embed_videos:
+                    videos = embed_videos
+
+            if not videos:
+                err = res.stderr or res.stdout or "Failed to fetch TikTok videos"
+                if "impersonat" in str(err).lower() or "curl_cffi" in str(err).lower():
+                    err = "TikTok requires latest yt-dlp with curl_cffi. Run: pip install -U yt-dlp curl_cffi"
+                elif "secondary user id" in str(err).lower():
+                    err = "TikTok blocked direct profile extraction. Try providing an individual TikTok video URL from this creator."
+                raise HTTPException(400, err)
+        else:
+            if is_youtube:
+                target = clean_url if "/shorts" in clean_url else clean_url + "/shorts"
+            else:
+                target = clean_url + "/shorts" if "/" in clean_url else clean_url
+
+            cmd_args = ["--flat-playlist", "--dump-json"]
+            if is_youtube:
+                cmd_args += ["--match-filters", "url *= shorts"]
+            cmd_args.append(target)
+            res = run_ytdlp_fetch(cmd_args)
+            if res.returncode != 0 or not res.stdout.strip():
+                err = res.stderr or res.stdout or "Failed to fetch videos"
+                raise HTTPException(400, err)
+            videos = parse_ytdlp_json_lines(res.stdout, is_tiktok=False)
+    except HTTPException:
+        raise
     except FileNotFoundError:
-        raise HTTPException(500, "yt-dlp not found. Install with: pip install yt-dlp")
+        raise HTTPException(500, "yt-dlp not found. Install with: pip install yt-dlp curl_cffi")
     except subprocess.TimeoutExpired:
         raise HTTPException(504, "Request timed out (300s)")
-
-    videos = []
-    for line in result.stdout.strip().split("\n"):
-        if not line.strip():
-            continue
-        data = json.loads(line)
-        vid_url = data.get("url") or data.get("webpage_url") or f"https://www.youtube.com/shorts/{data['id']}"
-        if "/shorts/" not in vid_url:
-            continue
-        videos.append({
-            "title": data.get("title", "Unknown"),
-            "url": vid_url,
-            "id": data.get("id"),
-            "view_count": data.get("view_count", 0),
-        })
 
     raw_count = len(videos)
     videos = apply_filters(videos, keyword, min_views, sort_by, sort_order)
 
-    channel_name = sanitize_channel(get_channel_name(url))
+    channel_name = sanitize_channel(get_channel_name(clean_url))
     filepath = EXCEL_DIR / f"{channel_name}_shorts.xlsx"
     with excel_lock:
         new_count = append_videos_to_excel(filepath, videos)

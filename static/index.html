@@ -45,7 +45,36 @@ header h1 .dim { color: var(--text2); font-weight: 400; }
   color: var(--text2); padding: 5px 10px; font-size: 13px; cursor: pointer; transition: all .2s;
 }
 .theme-btn:hover { border-color: var(--text3); color: var(--text); }
-.container { max-width: 1120px; margin: 0 auto; padding: 20px 16px; }
+.tabs {
+  display: flex;
+  gap: 8px;
+  max-width: 1120px;
+  margin: 16px auto 0;
+  padding: 0 16px;
+}
+.tab-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text2);
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all .2s;
+}
+.tab-btn.active {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+.tab-btn:not(.active):hover {
+  border-color: var(--text2);
+  color: var(--text);
+}
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+.container { max-width: 1120px; margin: 0 auto; padding: 16px; }
 .card {
   background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 20px; margin-bottom: 14px;
@@ -155,79 +184,147 @@ input[type="checkbox"] { accent-color: var(--red); width: 14px; height: 14px; cu
 <body>
 
 <header>
-  <h1><span class="red">YT</span> <span class="dim">Shorts Tool</span></h1>
+  <h1><span class="red">Video</span> <span class="dim">Downloader</span></h1>
   <span class="badge">v2</span>
   <div class="spacer"></div>
   <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">&#9790; Theme</button>
 </header>
 
-<div class="container">
+<div class="tabs">
+  <button class="tab-btn active" id="tab-youtube" onclick="switchTab('youtube')">YouTube Shorts</button>
+  <button class="tab-btn" id="tab-tiktok" onclick="switchTab('tiktok')">TikTok Profile</button>
+</div>
 
-  <div class="card">
-    <div class="card-title">Channel</div>
-    <div class="input-row">
-      <input type="text" id="channelUrl" placeholder="https://www.youtube.com/@ChannelName" value="https://www.youtube.com/@MrBeast">
-      <button class="btn" id="fetchBtn" onclick="fetchShorts()">Fetch All Shorts</button>
-    </div>
-    <div class="filter-row">
-      <div><label>Keyword</label><input type="text" id="keyword" placeholder="Filter by title..."></div>
-      <div><label>Min Views</label><input type="number" id="minViews" placeholder="0" min="0"></div>
-      <div><label>Sort By</label>
-        <select id="sortBy"><option value="">Default</option><option value="views">Views</option><option value="title">Title</option></select>
+<div id="tab-content-youtube" class="tab-content active">
+  <div class="container">
+
+    <div class="card">
+      <div class="card-title">YouTube Channel / Shorts URL</div>
+      <div class="input-row">
+        <input type="text" id="channelUrl" placeholder="https://www.youtube.com/@Channel or https://www.youtube.com/shorts/..." value="https://www.youtube.com/@MrBeast">
+        <button class="btn" id="fetchBtn" onclick="fetchShorts()">Fetch All Shorts</button>
       </div>
-      <div><label>Order</label>
-        <select id="sortOrder"><option value="desc">Desc</option><option value="asc">Asc</option></select>
+      <div class="filter-row">
+        <div><label>Keyword</label><input type="text" id="keyword" placeholder="Filter by title..."></div>
+        <div><label>Min Views</label><input type="number" id="minViews" placeholder="0" min="0"></div>
+        <div><label>Sort By</label>
+          <select id="sortBy"><option value="">Default</option><option value="views">Views</option><option value="title">Title</option></select>
+        </div>
+        <div><label>Order</label>
+          <select id="sortOrder"><option value="desc">Desc</option><option value="asc">Asc</option></select>
+        </div>
       </div>
+      <div class="status-bar" id="statusBar"></div>
     </div>
-    <div class="status-bar" id="statusBar"></div>
+
+    <div class="card" id="resultsCard" style="display:none">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        <span style="font-size:14px;font-weight:600">Shorts</span>
+        <div class="spacer"></div>
+        <span style="font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums" id="countLabel">0 shorts</span>
+      </div>
+
+      <div class="toolbar">
+        <label><input type="checkbox" id="selectAll" onchange="toggleAll()"> All</label>
+        <button class="btn-ghost" onclick="invertSelection()">Invert</button>
+        <div class="spacer"></div>
+        <button class="btn-ghost" id="copyBtn" onclick="copyUrls()" disabled>Copy URLs</button>
+        <button class="btn-ghost" onclick="downloadExcel()" id="excelBtn" disabled>Excel</button>
+        <button class="btn-ghost" onclick="exportCSV()" id="csvBtn" disabled>CSV</button>
+      </div>
+
+      <div class="table-wrap" id="tableWrap">
+        <div class="empty"><span class="icon">&#128253;</span>No shorts fetched yet</div>
+      </div>
+
+      <div class="dl-bar">
+        <label>Quality:
+          <select id="quality">
+            <option value="best">Best</option>
+            <option value="1080p">1080p</option>
+            <option value="720p">720p</option>
+            <option value="480p">480p</option>
+            <option value="bestvideo">Video only</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="dlThumbnails"> Thumbnails</label>
+        <div class="spacer"></div>
+        <button class="btn" id="downloadBtn" onclick="downloadSelected()" disabled>Download Selected</button>
+        <button class="btn-ghost" id="cancelBtn" onclick="cancelDownload()" style="display:none">Cancel</button>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-meta">
+          <span id="progressText">Starting...</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-errors" id="progressErrors"></div>
+      </div>
+
+      <div class="stats" id="statsRow"></div>
+    </div>
   </div>
+</div>
 
-  <div class="card" id="resultsCard" style="display:none">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-      <span style="font-size:14px;font-weight:600">Shorts</span>
-      <div class="spacer"></div>
-      <span style="font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums" id="countLabel">0 shorts</span>
-    </div>
+<div id="tab-content-tiktok" class="tab-content">
+  <div class="container">
 
-    <div class="toolbar">
-      <label><input type="checkbox" id="selectAll" onchange="toggleAll()"> All</label>
-      <button class="btn-ghost" onclick="invertSelection()">Invert</button>
-      <div class="spacer"></div>
-      <button class="btn-ghost" id="copyBtn" onclick="copyUrls()" disabled>Copy URLs</button>
-      <button class="btn-ghost" onclick="downloadExcel()" id="excelBtn" disabled>Excel</button>
-      <button class="btn-ghost" onclick="exportCSV()" id="csvBtn" disabled>CSV</button>
-    </div>
-
-    <div class="table-wrap" id="tableWrap">
-      <div class="empty"><span class="icon">&#128253;</span>No shorts fetched yet</div>
-    </div>
-
-    <div class="dl-bar">
-      <label>Quality:
-        <select id="quality">
-          <option value="best">Best</option>
-          <option value="1080p">1080p</option>
-          <option value="720p">720p</option>
-          <option value="480p">480p</option>
-          <option value="bestvideo">Video only</option>
-        </select>
-      </label>
-      <label><input type="checkbox" id="dlThumbnails"> Thumbnails</label>
-      <div class="spacer"></div>
-      <button class="btn" id="downloadBtn" onclick="downloadSelected()" disabled>Download Selected</button>
-      <button class="btn-ghost" id="cancelBtn" onclick="cancelDownload()" style="display:none">Cancel</button>
-    </div>
-
-    <div class="progress-wrap" id="progressWrap">
-      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
-      <div class="progress-meta">
-        <span id="progressText">Starting...</span>
-        <span id="progressPct">0%</span>
+    <div class="card">
+      <div class="card-title">TikTok Profile URL</div>
+      <div class="input-row">
+        <input type="text" id="tiktokUrl" placeholder="https://www.tiktok.com/@username" value="">
+        <button class="btn" id="fetchTiktokBtn" onclick="fetchTiktok()">Fetch All Videos</button>
       </div>
-      <div class="progress-errors" id="progressErrors"></div>
+      <div style="margin-top:8px;font-size:11px;color:var(--text3)">Paste any public TikTok profile URL — all videos will be fetched.</div>
+      <div class="status-bar" id="statusBarTiktok"></div>
     </div>
 
-    <div class="stats" id="statsRow"></div>
+    <div class="card" id="resultsCardTiktok" style="display:none">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        <span style="font-size:14px;font-weight:600">TikTok Videos</span>
+        <div class="spacer"></div>
+        <span style="font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums" id="countLabelTiktok">0 videos</span>
+      </div>
+
+      <div class="toolbar">
+        <label><input type="checkbox" id="selectAllTiktok" onchange="toggleAllTiktok()"> All</label>
+        <button class="btn-ghost" onclick="invertSelectionTiktok()">Invert</button>
+        <div class="spacer"></div>
+        <button class="btn-ghost" id="copyBtnTiktok" onclick="copyUrlsTiktok()" disabled>Copy URLs</button>
+      </div>
+
+      <div class="table-wrap" id="tableWrapTiktok">
+        <div class="empty"><span class="icon">&#128253;</span>No videos fetched yet</div>
+      </div>
+
+      <div class="dl-bar">
+        <label>Quality:
+          <select id="qualityTiktok">
+            <option value="best">Best</option>
+            <option value="1080p">1080p</option>
+            <option value="720p">720p</option>
+            <option value="480p">480p</option>
+            <option value="bestvideo">Video only</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="dlThumbnailsTiktok"> Thumbnails</label>
+        <div class="spacer"></div>
+        <button class="btn" id="downloadBtnTiktok" onclick="downloadSelectedTiktok()" disabled>Download Selected</button>
+        <button class="btn-ghost" id="cancelBtnTiktok" onclick="cancelDownload()" style="display:none">Cancel</button>
+      </div>
+
+      <div class="progress-wrap" id="progressWrapTiktok">
+        <div class="progress-track"><div class="progress-fill" id="progressFillTiktok"></div></div>
+        <div class="progress-meta">
+          <span id="progressTextTiktok">Starting...</span>
+          <span id="progressPctTiktok">0%</span>
+        </div>
+        <div class="progress-errors" id="progressErrorsTiktok"></div>
+      </div>
+
+      <div class="stats" id="statsRowTiktok"></div>
+    </div>
   </div>
 </div>
 
@@ -236,8 +333,21 @@ input[type="checkbox"] { accent-color: var(--red); width: 14px; height: 14px; cu
 <script>
 let shorts = [];
 let sortState = { col: null, asc: false };
+let tiktokVideos = [];
 
 function $(id) { return document.getElementById(id); }
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  if (tab === 'youtube') {
+    $('tab-youtube').classList.add('active');
+    $('tab-content-youtube').classList.add('active');
+  } else if (tab === 'tiktok') {
+    $('tab-tiktok').classList.add('active');
+    $('tab-content-tiktok').classList.add('active');
+  }
+}
 
 function setStatus(msg, type) {
   $("statusBar").innerHTML = msg;
@@ -270,7 +380,7 @@ async function fetchShorts() {
   const btn = $("fetchBtn");
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span>Fetching...';
-  setStatus("Fetching all shorts from <strong>" + url.split("/").pop() + "</strong>...", "info");
+  setStatus("Fetching shorts from <strong>" + url.split("/").pop() + "</strong>...", "info");
 
   try {
     const params = new URLSearchParams({ url });
@@ -300,6 +410,168 @@ async function fetchShorts() {
   }
   btn.disabled = false;
   btn.textContent = "Fetch All Shorts";
+}
+
+async function fetchTiktok() {
+  const url = $("tiktokUrl").value.trim();
+  if (!url) { setStatusTiktok("Enter a TikTok profile URL", "error"); return; }
+
+  const btn = $("fetchTiktokBtn");
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Fetching...';
+  setStatusTiktok("Fetching videos from <strong>" + url.split("/").pop() + "</strong>...", "info");
+
+  try {
+    const params = new URLSearchParams({ url });
+    const res = await fetch("/api/fetch?" + params);
+    const data = await res.json();
+    if (!res.ok) { setStatusTiktok("Error: " + (data.detail || "Unknown"), "error"); btn.disabled = false; btn.textContent = "Fetch All Videos"; return; }
+
+    tiktokVideos = data.videos;
+    renderTableTiktok();
+    $("resultsCardTiktok").style.display = "block";
+
+    setStatusTiktok("Fetched <strong>" + data.total + "</strong> videos", "success");
+    $("statsRowTiktok").innerHTML =
+      "<span>Total: <strong>" + data.total + "</strong></span>" +
+      "<span>New in Excel: <strong>" + data.new + "</strong></span>" +
+      "<span>File: <strong>" + (data.excel || "").split("/").pop() + "</strong></span>";
+  } catch(e) {
+    setStatusTiktok("Connection error: " + e.message, "error");
+  }
+  btn.disabled = false;
+  btn.textContent = "Fetch All Videos";
+}
+
+function setStatusTiktok(msg, type) {
+  $("statusBarTiktok").innerHTML = msg;
+  $("statusBarTiktok").className = "status-bar show " + type;
+}
+
+function renderTableTiktok() {
+  const wrap = $("tableWrapTiktok");
+  const count = $("countLabelTiktok");
+  const dlBtn = $("downloadBtnTiktok");
+  if (!tiktokVideos.length) {
+    wrap.innerHTML = '<div class="empty"><span class="icon">&#128253;</span>No videos found</div>';
+    count.textContent = "0 videos"; dlBtn.disabled = true; $("copyBtnTiktok").disabled = true;
+    return;
+  }
+  let html = `<table><thead><tr>
+    <th style="width:28px"></th><th style="width:32px;color:var(--text3)">#</th>
+    <th>Title</th>
+    <th>URL</th>
+    <th style="width:65px">Views</th>
+  </tr></thead><tbody>`;
+  tiktokVideos.forEach((v, i) => {
+    const views = v.view_count >= 1e6 ? (v.view_count / 1e6).toFixed(1) + 'M' : v.view_count >= 1e3 ? (v.view_count / 1e3).toFixed(1) + 'K' : v.view_count;
+    html += `<tr>
+      <td><input type="checkbox" class="vid-cb-tiktok" data-index="${i}" onchange="updateCountTiktok()"></td>
+      <td style="color:var(--text3)">${i + 1}</td>
+      <td class="title-cell" title="${esc(v.title)}">${esc(v.title)}</td>
+      <td class="url-cell"><a href="${v.url}" target="_blank">${shortUrl(v.url)}</a></td>
+      <td class="views-cell">${views}</td>
+    </tr>`;
+  });
+  html += `</tbody></table>`;
+  wrap.innerHTML = html;
+  count.textContent = tiktokVideos.length + " videos";
+  $("selectAllTiktok").checked = false;
+  updateCountTiktok();
+}
+
+function toggleAllTiktok() {
+  const c = $("selectAllTiktok").checked;
+  document.querySelectorAll(".vid-cb-tiktok").forEach(cb => cb.checked = c);
+  updateCountTiktok();
+}
+
+function invertSelectionTiktok() {
+  document.querySelectorAll(".vid-cb-tiktok").forEach(cb => cb.checked = !cb.checked);
+  updateCountTiktok();
+}
+
+function updateCountTiktok() {
+  const n = document.querySelectorAll(".vid-cb-tiktok:checked").length;
+  $("downloadBtnTiktok").disabled = n === 0;
+  $("downloadBtnTiktok").textContent = "Download (" + n + ")";
+  $("copyBtnTiktok").disabled = n === 0;
+}
+
+function getSelectedTiktok() {
+  const indices = [];
+  document.querySelectorAll(".vid-cb-tiktok:checked").forEach(cb => indices.push(parseInt(cb.dataset.index)));
+  return indices.map(i => tiktokVideos[i]);
+}
+
+async function copyUrlsTiktok() {
+  const sel = getSelectedTiktok();
+  if (!sel.length) return;
+  const text = sel.map(v => v.url).join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatusTiktok("Copied " + sel.length + " URLs", "success");
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    setStatusTiktok("Copied " + sel.length + " URLs", "success");
+  }
+}
+
+async function downloadSelectedTiktok() {
+  const sel = getSelectedTiktok();
+  if (!sel.length) return;
+  const quality = $("qualityTiktok").value;
+  const thumbnails = $("dlThumbnailsTiktok").checked;
+  const btn = $("downloadBtnTiktok");
+  btn.disabled = true; btn.textContent = "Downloading...";
+  $("cancelBtnTiktok").style.display = "inline-block"; $("cancelBtnTiktok").disabled = false; $("cancelBtnTiktok").textContent = "Cancel";
+  const pw = $("progressWrapTiktok");
+  pw.classList.add("active");
+  $("progressFillTiktok").style.width = "0%";
+  $("progressTextTiktok").textContent = "Starting download...";
+  $("progressPctTiktok").textContent = "0%";
+  $("progressErrorsTiktok").textContent = "";
+  try {
+    const channel = $("tiktokUrl").value.trim().split("/").filter(s => s).pop();
+    const res = await fetch("/api/download", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ urls: sel.map(v => v.url), channel, quality, thumbnails })
+    });
+    if (!res.ok) {
+      let detail = "Download start failed";
+      try { const d = await res.json(); if (d && d.detail) detail = "Download start failed: " + d.detail; } catch(e) {}
+      setStatusTiktok(detail, "error");
+      btn.disabled = false; btn.textContent = "Download (" + sel.length + ")"; $("cancelBtnTiktok").style.display = "none"; return;
+    }
+    pollProgressTiktok();
+  } catch(e) {
+    setStatusTiktok("Error: " + e.message, "error");
+    btn.disabled = false;
+    btn.textContent = "Download (" + sel.length + ")";
+    $("cancelBtnTiktok").style.display = "none";
+  }
+}
+
+function pollProgressTiktok() {
+  fetch("/api/progress").then(r => r.json()).then(p => {
+    const pct = p.total > 0 ? Math.round(p.done / p.total * 100) : 0;
+    $("progressFillTiktok").style.width = pct + "%";
+    $("progressPctTiktok").textContent = pct + "%";
+    if (p.status === "cancelling") $("progressTextTiktok").textContent = "Cancelling...";
+    else if (p.status === "cancelled") $("progressTextTiktok").textContent = "Cancelled (" + p.done + "/" + p.total + ")";
+    else if (p.status === "downloading") $("progressTextTiktok").textContent = p.done + " / " + p.total + (p.current ? "  \u2014  " + decodeUrl(p.current) : "");
+    else $("progressTextTiktok").textContent = p.done + " / " + p.total;
+    if (p.errors && p.errors.length) $("progressErrorsTiktok").innerHTML = "Errors: " + p.errors.map(esc).join("<br>");
+    if (p.status === "downloading" || p.status === "cancelling") { setTimeout(pollProgressTiktok, 500); }
+    else {
+      const ok = p.status === "done";
+      setStatusTiktok(ok ? "Download complete!" : p.status === "cancelled" ? "Download cancelled" : "Finished", ok ? "success" : "info");
+      $("downloadBtnTiktok").disabled = false; $("downloadBtnTiktok").textContent = "Download";
+      $("cancelBtnTiktok").style.display = "none";
+    }
+  }).catch(() => setTimeout(pollProgressTiktok, 1000));
 }
 
 function renderTable() {
@@ -428,6 +700,8 @@ function cancelDownload() {
   fetch("/api/download/cancel", { method: "POST" });
   $("cancelBtn").disabled = true;
   $("cancelBtn").textContent = "Cancelling...";
+  $("cancelBtnTiktok").disabled = true;
+  $("cancelBtnTiktok").textContent = "Cancelling...";
 }
 
 function pollProgress() {
